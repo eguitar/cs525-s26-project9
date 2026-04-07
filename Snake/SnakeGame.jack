@@ -1,0 +1,173 @@
+class SnakeGame {
+    field Snake snake;
+    field int   foodCol;     // grid column of the current food block
+    field int   foodRow;     // grid row    of the current food block
+    field int   score;
+    field int   direction;   // 1=up  2=down  3=left  4=right
+    field int   seed;        // LCG seed for pseudo-random food placement
+
+    constructor SnakeGame new() {
+        let score     = 0;
+        let direction = 4;       // start moving right
+        let seed      = 1999;    // arbitrary nonzero seed
+
+        // Snake head at grid center (32, 14), 5 segments long
+        let snake = Snake.new(32, 14, 5);
+
+        do Screen.clearScreen();
+        do drawInitialSnake();
+        do placeFood();
+        do showScore();
+        return this;
+    }
+
+    method void dispose() {
+        do snake.dispose();
+        do Memory.deAlloc(this);
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // Drawing helpers
+    // -------------------------------------------------------------------------
+
+    // Draw a filled 8x8 block at grid position (col, row).
+    // Caller is responsible for setting the current colour with Screen.setColor.
+    method void drawBlock(int col, int row) {
+        var int px;
+        var int py;
+        let px = col * 8;
+        let py = row * 8 + 11;
+        do Screen.drawRectangle(px, py, px + 7, py + 7);
+        return;
+    }
+
+    // Draw the initial snake as one solid rectangle (all segments same row).
+    method void drawInitialSnake() {
+        var int x1;
+        var int y1;
+        var int x2;
+        var int y2;
+        let x1 = (snake.getHeadCol() - snake.getLength() + 1) * 8;
+        let y1 =  snake.getHeadRow() * 8 + 11;
+        let x2 =  snake.getHeadCol() * 8 + 7;
+        let y2 =  y1 + 7;
+        do Screen.setColor(true);
+        do Screen.drawRectangle(x1, y1, x2, y2);
+        return;
+    }
+
+    // Choose a new food position that does not overlap the snake, then draw it.
+    method void placeFood() {
+        // LCG: seed = (seed * 7 + 13) & 2047  =>  seed in [0, 2047]
+        // foodCol = seed & 63             =>  [0, 63]
+        // foodRow = seed / 64             =>  [0, 31], capped to 29
+        let seed    = ((seed * 7) + 13) & 2047;
+        let foodCol = seed & 63;
+        let foodRow = seed / 64;
+        if (foodRow > 29) { let foodRow = 29; }
+
+        while (snake.collidesWith(foodCol, foodRow)) {
+            let seed    = ((seed * 7) + 13) & 2047;
+            let foodCol = seed & 63;
+            let foodRow = seed / 64;
+            if (foodRow > 29) { let foodRow = 29; }
+        }
+
+        do Screen.setColor(true);
+        do drawBlock(foodCol, foodRow);
+        return;
+    }
+
+    // Print the score in the header row (text row 0).
+    // Extra trailing spaces overwrite any previously printed digits.
+    method void showScore() {
+        do Output.moveCursor(0, 0);
+        do Output.printString("Score: ");
+        do Output.printInt(score);
+        do Output.printString("   ");
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // Main game loop
+    // -------------------------------------------------------------------------
+
+    method void run() {
+        var char    key;
+        var boolean exit;
+        var int     newCol;
+        var int     newRow;
+        var boolean grew;
+        var int     oldTailCol;
+        var int     oldTailRow;
+
+        let exit = false;
+
+        while (~exit) {
+            // Handle input
+            let key = Keyboard.keyPressed();
+            if (key = 81)  { let exit = true; }                            // Q  - quit
+            if (key = 131) { if (~(direction = 2)) { let direction = 1; } } // Up    (block reversal to down)
+            if (key = 133) { if (~(direction = 1)) { let direction = 2; } } // Down  (block reversal to up)
+            if (key = 130) { if (~(direction = 4)) { let direction = 3; } } // Left  (block reversal to right)
+            if (key = 132) { if (~(direction = 3)) { let direction = 4; } } // Right (block reversal to left)
+
+            // Compute next head position
+            let newCol = snake.getHeadCol();
+            let newRow = snake.getHeadRow();
+            if (direction = 1) { let newRow = newRow - 1; }   // up
+            if (direction = 2) { let newRow = newRow + 1; }   // down
+            if (direction = 3) { let newCol = newCol - 1; }   // left
+            if (direction = 4) { let newCol = newCol + 1; }   // right
+
+            // Wall collision
+            if ((newCol < 0) | (newCol > 63) | (newRow < 0) | (newRow > 29)) {
+                let exit = true;
+            } else {
+                // Self collision
+                if (snake.collidesWith(newCol, newRow)) {
+                    let exit = true;
+                } else {
+                    // Capture tail position BEFORE the move
+                    let oldTailCol = snake.getTailCol();
+                    let oldTailRow = snake.getTailRow();
+
+                    // Did we eat the food?
+                    let grew = ((newCol = foodCol) & (newRow = foodRow));
+
+                    // Advance the snake
+                    do snake.move(newCol, newRow, grew);
+
+                    // Draw the new head segment
+                    do Screen.setColor(true);
+                    do drawBlock(newCol, newRow);
+
+                    if (~grew) {
+                        // Erase the vacated tail segment
+                        do Screen.setColor(false);
+                        do drawBlock(oldTailCol, oldTailRow);
+                        do Screen.setColor(true);
+                    } else {
+                        // Snake ate food: update score, place new food
+                        let score = score + 10;
+                        do showScore();
+                        do placeFood();
+                    }
+
+                    do Sys.wait(150);   // ~6-7 moves per second
+                }
+            }
+        }   // while (~exit)
+
+        // Game over screen
+        do Output.moveCursor(10, 24);
+        do Output.printString("** GAME OVER **");
+        do Output.moveCursor(11, 24);
+        do Output.printString("Final score: ");
+        do Output.printInt(score);
+        do Output.moveCursor(12, 24);
+        do Output.printString("(close window)");
+        return;
+    }
+}

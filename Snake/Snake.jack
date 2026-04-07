@@ -1,0 +1,72 @@
+class Snake {
+    field Array bodyCol;   // grid column of each body segment
+    field Array bodyRow;   // grid row    of each body segment
+    field int   headIdx;   // circular-buffer index of the head
+    field int   tailIdx;   // circular-buffer index of the tail
+    field int   length;    // current number of segments
+
+    // Creates a snake of initLength segments, head at (startCol, startRow),
+    // body extending leftward (so the snake starts moving right).
+    constructor Snake new(int startCol, int startRow, int initLength) {
+        var int i;
+        let bodyCol = Array.new(256);
+        let bodyRow = Array.new(256);
+        let length  = initLength;
+        let tailIdx = 0;
+        let headIdx = initLength - 1;
+
+        // Fill segments: index 0 = tail (leftmost), headIdx = head (rightmost)
+        let i = 0;
+        while (i < initLength) {
+            let bodyCol[i] = startCol - (initLength - 1 - i);
+            let bodyRow[i] = startRow;
+            let i = i + 1;
+        }
+        return this;
+    }
+
+    method void dispose() {
+        do Memory.deAlloc(bodyCol);
+        do Memory.deAlloc(bodyRow);
+        do Memory.deAlloc(this);
+        return;
+    }
+
+    // Accessors
+    method int getHeadCol() { return bodyCol[headIdx]; }
+    method int getHeadRow() { return bodyRow[headIdx]; }
+    method int getTailCol() { return bodyCol[tailIdx]; }
+    method int getTailRow() { return bodyRow[tailIdx]; }
+    method int getLength()  { return length; }
+
+    // Advance the snake to new head position (newCol, newRow).
+    // If grow is true, the tail stays (snake grows by 1).
+    // If grow is false, the tail advances (snake slides forward).
+    method void move(int newCol, int newRow, boolean grow) {
+        let headIdx         = (headIdx + 1) & 255;
+        let bodyCol[headIdx] = newCol;
+        let bodyRow[headIdx] = newRow;
+        if (grow) {
+            let length = length + 1;
+        } else {
+            let tailIdx = (tailIdx + 1) & 255;
+        }
+        return;
+    }
+
+    // Returns true if any body segment occupies (col, row).
+    method boolean collidesWith(int col, int row) {
+        var int idx;
+        var int count;
+        let idx   = tailIdx;
+        let count = 0;
+        while (count < length) {
+            if ((bodyCol[idx] = col) & (bodyRow[idx] = row)) {
+                return true;
+            }
+            let idx   = (idx + 1) & 255;
+            let count = count + 1;
+        }
+        return false;
+    }
+}
